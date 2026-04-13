@@ -1,6 +1,15 @@
 # SVRPBench
 
+<p align="center">
+  <img src="assets/svrp_logo.png" alt="SVRPBench" width="220">
+</p>
+
 SVRPBench is an open and extensible benchmark for the Stochastic Vehicle Routing Problem (SVRP). It includes 500+ instances spanning small to large scales (10–1000 customers), designed to evaluate algorithms under realistic urban logistics conditions with uncertainty and operational constraints.
+
+<p align="center">
+  <img src="assets/svrp.drawio.png" alt="SVRPBench pipeline" width="780">
+  <br><em>End-to-end pipeline: instance generation → travel-time / time-window sampling → solver → evaluation.</em>
+</p>
 
 ## Overview
 
@@ -9,6 +18,15 @@ Existing SVRP benchmarks often assume simplified, static environments, ignoring 
 - Travel times vary based on time-of-day traffic patterns, log-normally distributed delays, and probabilistic accident occurrences
 - Customer time windows are sampled differently for residential and commercial clients using empirically grounded temporal distributions
 - A systematic dataset generation pipeline that produces diverse, constraint-rich instances including multi-depot, multi-vehicle, and capacity-constrained scenarios
+
+### Realistic city instances
+
+Synthetic instances are calibrated against real urban road networks:
+
+| Abu Dhabi | Michigan | Milan |
+|:---:|:---:|:---:|
+| <img src="assets/abudhabi_real.png" width="240"> | <img src="assets/michigen_real.png" width="240"> | <img src="assets/milan_real.png" width="240"> |
+| <img src="assets/abudhabi_synth.png" width="240"> | <img src="assets/michigen_synth.png" width="240"> | <img src="assets/milan_synth.png" width="240"> |
 
 ## Dataset
 
@@ -30,6 +48,26 @@ The benchmark includes implementations of several algorithms:
 - Reinforcement Learning models
 
 ## Benchmarking Results
+
+<p align="center">
+  <img src="assets/solver_performance_bubble_chart_v3.png" alt="Solver performance bubble chart" width="780">
+  <br><em>Cost vs. runtime vs. feasibility across solvers.</em>
+</p>
+
+<p align="center">
+  <img src="assets/solver_scaling_by_size_v3.png" alt="Solver scaling by instance size" width="780">
+  <br><em>How each solver scales as the number of customers grows.</em>
+</p>
+
+<p align="center">
+  <img src="assets/solver_comparison_heatmaps.png" alt="Per-metric heatmaps across solvers" width="780">
+</p>
+
+### Example solutions
+
+| NN+2opt (10 cust.) | POMO (200 cust.) | REINFORCE (20 cust., TWCVRP) |
+|:---:|:---:|:---:|
+| <img src="assets/instance_0_10_pomo.png" width="240"> | <img src="assets/instance_1_200_pomo.png" width="240"> | <img src="assets/instance_0_20_reinforce.png" width="240"> |
 
 ## Performance Comparison
 
@@ -63,21 +101,56 @@ pip install -r requirements.txt
 
 ## Usage
 
-```python
-# Example of loading a dataset
-from load_dataset import load_vrp_dataset
+### Command line
 
-# Load a CVRP dataset with 50 customers, single depot configuration
-dataset = load_vrp_dataset('cvrp', 50, 'single_depot')
-
-# Run evaluation
-from vrp_bench.vrp_evaluation import VRPEvaluator
-
-evaluator = VRPEvaluator()
-results = evaluator.evaluate_solver(solver_class=ACOSolver, 
-                                   solver_name="ACO",
-                                   sizes=[50, 100])
+```bash
+python -m vrp_bench list
+python -m vrp_bench solve --solver aco --data path/to/instances.npz --limit 5
 ```
+
+### Python API
+
+```python
+from vrp_bench import load_instances, get_solver, list_solvers
+from vrp_bench.evaluation import evaluate
+
+print(list_solvers())                         # ['aco', 'nn2opt', 'or-tools', 'tabu']
+
+instances = load_instances("data/cvrp/vrp_50_1000.npz", limit=5)
+solver = get_solver("aco")()
+result = evaluate(solver, instances, num_realizations=3)
+print(result["aggregate"])
+```
+
+### Adding a new solver
+
+```python
+from vrp_bench.core import Solver, Instance, Solution, register_solver
+
+@register_solver("my-solver")
+class MySolver(Solver):
+    def solve(self, instance: Instance, *, num_realizations: int = 1) -> Solution:
+        ...  # return a Solution
+```
+
+That's it — `python -m vrp_bench solve --solver my-solver ...` will pick it up.
+
+## Architecture
+
+The package is organized around four small abstractions in
+[`vrp_bench/core/`](vrp_bench/core/):
+
+- `Instance`  — one VRP problem (locations, demands, capacities, optional time windows).
+- `Solution` — routes + standard metrics (cost, runtime, feasibility, CVR, robustness).
+- `Solver`   — abstract base class; one method, `solve(instance) -> Solution`.
+- `register_solver` — decorator that publishes a solver under a string name.
+
+Built-in solvers live in [`vrp_bench/solvers/`](vrp_bench/solvers/) and are
+thin adapters around the original implementations in `vrp_bench/*_solver.py`,
+which are kept untouched for reproducibility.
+
+Assets (paper PDF, figures, per-solver visualizations) are documented in
+[`assets/README.md`](assets/README.md).
 
 ## Features
 
